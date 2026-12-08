@@ -48,12 +48,33 @@ npm install && npm run dev
 **Data Flow**: Vue filters → `client/src/api.js` → FastAPI → In-memory filtering → Pydantic validation → Computed properties
 **Reactivity**: Raw data in refs (`allOrders`, `inventoryItems`), derived data in computed properties
 
+## Commands
+
+```bash
+./scripts/start.sh | ./scripts/stop.sh        # Both servers (also /start, /stop skills)
+cd server && uv sync                          # Backend deps (dev deps include pytest)
+cd tests && uv run pytest -v                  # All backend tests (pytest.ini lives in tests/)
+cd tests && uv run pytest backend/test_inventory.py::TestInventoryEndpoints -v   # Single class/test
+cd client && npm run build                    # Production build (client/dist/); no lint or frontend tests exist
+python server/generate_data.py                # Regenerate server/data/*.json
+```
+
+## Architecture Notes
+
+- `server/main.py` holds everything: Pydantic models, `apply_filters` (warehouse/category/status, case-insensitive, `'all'` = skip) and `filter_by_month` (matches substring of `order_date`; supports `YYYY-MM` and `Q1-2025`-style quarters via `QUARTER_MAP`, hardcoded to 2025).
+- `server/mock_data.py` loads every `server/data/*.json` at import time; state is in-memory and resets on restart. Backlog `has_purchase_order` is derived by joining `purchase_orders.json` at request time.
+- `tests/backend/conftest.py` puts `server/` on `sys.path` and imports `main.app`, so tests must run against the real JSON data.
+- `client/src/api.js` hardcodes `http://localhost:8001/api` and drops `'all'` filter values before building query params. Routes are registered in `client/src/main.js`; `Backlog.vue` exists but is not routed.
+- `client/CLAUDE.md` and `server/CLAUDE.md` contain longer generic Vue/FastAPI guidance; the rules in this file take precedence.
+
 ## API Endpoints
 - `GET /api/inventory` - Filters: warehouse, category
 - `GET /api/orders` - Filters: warehouse, category, status, month
 - `GET /api/dashboard/summary` - All filters
 - `GET /api/demand`, `/api/backlog` - No filters
 - `GET /api/spending/*` - Summary, monthly, categories, transactions
+- `GET /api/restocking/recommendations?budget=` - Greedy fill of demand shortfalls (whole shortfall or skip)
+- `GET|POST /api/restocking-orders` - Submitted restocking orders (in-memory); POST re-prices items server-side and rejects totals over budget
 
 ## Common Issues
 1. Use unique keys in v-for (not `index`) - use `sku`, `month`, etc.
