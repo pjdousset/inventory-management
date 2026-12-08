@@ -61,3 +61,12 @@ def sample_order():
         "total_value": 87799.5,
         "actual_delivery": "2025-01-20T10:19:00"
     }
+
+
+@pytest.fixture(autouse=True)
+def clear_restocking_orders():
+    """Restocking orders live in an in-memory list; clear it so tests stay independent."""
+    from mock_data import restocking_orders
+    restocking_orders.clear()
+    yield
+    restocking_orders.clear()
